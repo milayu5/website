@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Pemantauan Hiposenter 3D</title>
+    <!-- Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap"
+        rel="stylesheet">
+    <!-- Math.js for Matrix inversion -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <!-- Plotly.js for 3D visualization -->
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <!-- MathJax -->
+    <script>
+        MathJax = { tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] } };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        :root {
+            --bg-base: #0b0f19;
+            --bg-panel: #131a2a;
+            --bg-panel-hover: #1c263b;
+            --border-color: #2a3b5c;
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+            --accent: #0ea5e9;
+            --accent-hover: #38bdf8;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            /* Prevent full page scroll, scroll panels instead */
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 30px 30px;
+        }
+
+        /* --- NAVBAR --- */
+        .navbar {
+            height: 60px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            z-index: 10;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .pulse-dot {
+            width: 10px;
+            height: 10px;
+            background-color: var(--danger);
+            border-radius: 50%;
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            animation: pulse 1.5s infinite cubic-bezier(0.66, 0, 0, 1);
+        }
+
+        @keyframes pulse {
+            to {
+                box-shadow: 0 0 0 15px rgba(239, 68, 68, 0);
+            }
+        }
+
+        .navbar h1 {
+            font-size: 1.2rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .sys-status {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            color: var(--success);
+            border: 1px solid var(--success);
+            padding: 4px 10px;
+            border-radius: 4px;
+            background: rgba(16, 185, 129, 0.1);
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sys-status::before {
+            content: '';
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--success);
+        }
+
+        /* --- DASHBOARD LAYOUT --- */
+        .dashboard {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 420px 1fr;
+            gap: 20px;
+            padding: 20px;
+            height: calc(100vh - 60px);
+        }
+
+        .panel {
+            background: rgba(19, 26, 42, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        /* --- SIDEBAR --- */
+        .sidebar {
+            overflow-y: auto;
+        }
+
+        .sidebar::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .sidebar::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 3px;
+        }
+
+        .tab-content {
+            padding: 20px;
+        }
+
+        /* Form Elements */
+        .input-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+            font-weight: 600;
+        }
+
+        input,
+        textarea {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 10px 12px;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input:focus,
+        textarea:focus,
+        select:focus {
+            border-color: var(--accent);
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        select {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 10px 12px;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        select option {
+            background: var(--bg-panel);
+        }
+
+        /* Compact Manual Table Input */
+        .manual-section {
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            margin-bottom: 15px;
+            overflow: hidden;
+        }
+
+        .manual-section-header {
+            padding: 8px 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .manual-section-header input {
+            border: none;
+            background: transparent;
+            padding: 0;
+            font-size: inherit;
+            font-family: inherit;
+            font-weight: inherit;
+            color: inherit;
+            box-shadow: none;
+            width: 100%;
+        }
+
+        .manual-section-header.blue {
+            background: rgba(14, 165, 233, 0.15);
+            color: #38bdf8;
+        }
+
+        .manual-section-header.green {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+        }
+
+        .manual-section-header.pink {
+            background: rgba(236, 72, 153, 0.15);
+            color: #f472b6;
+        }
+
+        .manual-section-header.yellow {
+            background: rgba(245, 158, 11, 0.15);
+            color: #fbbf24;
+        }
+
+        .manual-section-header.purple {
+            background: rgba(168, 85, 247, 0.15);
+            color: #c084fc;
+        }
+
+        .manual-data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+        }
+
+        .manual-data-table th,
+        .manual-data-table td {
+            border: 1px solid var(--border-color);
+            padding: 0;
+            text-align: center;
+        }
+
+        .manual-data-table th {
+            background: rgba(255, 255, 255, 0.02);
+            padding: 6px 0;
+            color: var(--text-muted);
+            font-weight: normal;
+        }
+
+        .manual-data-table td:first-child {
+            color: var(--text-muted);
+        }
+
+        .manual-data-table input {
+            border: none;
+            border-radius: 0;
+            background: transparent;
+            padding: 6px;
+            text-align: center;
+            width: 100%;
+            font-size: 0.75rem;
+        }
+
+        .manual-data-table input:focus {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .btn {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 12px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            border-radius: 6px;
+            cursor: pointer;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.2s;
+            margin-top: 10px;
+            font-family: 'Inter', sans-serif;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn:hover {
+            background: var(--accent-hover);
+            box-shadow: 0 0 15px rgba(14, 165, 233, 0.4);
+        }
+
+        /* --- MAIN VIEW (RIGHT PANEL) --- */
+        .main-view {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .plot-wrapper {
+            flex: 1;
+            position: relative;
+            background: rgba(0, 0, 0, 0.5);
+            /* Grid background overlay for Plot area */
+            background-image:
+                linear-gradient(rgba(14, 165, 233, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(14, 165, 233, 0.05) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        .plot-title {
+            position: absolute;
+            top: 15px;
+            left: 20px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            z-index: 5;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .plot-title::before {
+            content: '';
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: var(--accent);
+            border-radius: 1px;
+        }
+
+        .plotly-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .results-wrapper {
+            overflow-y: auto;
+            padding: 20px;
+            background: var(--bg-panel);
+            position: relative;
+        }
+
+        .results-wrapper::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .results-wrapper::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 3px;
+        }
+
+        .result-table-header {
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--accent);
+            font-size: 0.85rem;
+            margin-top: 5px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+        }
+
+        .result-table-header::before {
+            content: '>';
+            margin-right: 8px;
+            color: var(--text-muted);
+        }
+
+        table.output-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            margin-bottom: 30px;
+        }
+
+        table.output-table th,
+        table.output-table td {
+            border: 1px solid var(--border-color);
+            padding: 6px 10px;
+            text-align: right;
+        }
+
+        table.output-table th {
+            background: rgba(255, 255, 255, 0.02);
+            color: var(--text-muted);
+            font-weight: normal;
+        }
+
+        table.output-table tbody tr:hover {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .highlight-row {
+            background: rgba(16, 185, 129, 0.1) !important;
+            color: var(--success);
+        }
+
+        .help-text {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-top: 5px;
+            line-height: 1.4;
+        }
+
+        .empty-state {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .empty-state svg {
+            opacity: 0.2;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Top Navigation Bar -->
+    <nav class="navbar">
+        <div class="brand">
+            <div class="pulse-dot"></div>
+            <h1>SIMULASI HIPOSENTER 3D</h1>
+        </div>
+        <div class="sys-status" id="sys-status">SYS: IDLE</div>
+    </nav>
+
+    <!-- Dashboard Main Area -->
+    <main class="dashboard">
+
+        <!-- SIDEBAR (CONTROLS) -->
+        <aside class="sidebar panel">
+            <!-- KALKULATOR OTOMATIS -->
+            <div id="tab-kalkulator" class="tab-content active" style="padding-top: 0;">
+                <div class="input-group">
+                    <label>Tebakan Awal Matriks</label>
+                    <textarea id="input-guess">30.0, 10.0, 10.0, 0.0
+10.0, 10.0, 10.0, 0.0
+5.0, 45.0, 10.0, 0.0</textarea>
+                    <div class="help-text">Baris = rute baru. Format: x, y, z, t</div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="input-group">
+                        <label>V_P (km/s)</label>
+                        <input type="number" id="input-v" value="4.0" step="0.1">
+                    </div>
+                    <div class="input-group">
+                        <label>Max Iterasi</label>
+                        <input type="number" id="input-iter" value="20">
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label>Data Stasiun</label>
+                    <textarea id="input-stations">20.0, 10.0, 0.0, 8.66025
+50.0, 25.0, 0.0, 5.72822
+40.0, 50.0, 0.0, 7.07107
+10.0, 40.0, 0.0, 9.35414</textarea>
+                    <div class="help-text">Format: X, Y, Z, Waktu</div>
+                </div>
+
+                <div class="input-group">
+                    <label>Mode Tampilan Plot</label>
+                    <select id="plot-mode">
+                        <option value="3d">Plot 3D (Hiposenter X, Y, Z)</option>
+                        <option value="2d">Plot 2D (Episenter X, Y saja)</option>
+                    </select>
+                </div>
+
+                <button class="btn" onclick="runCalculation()">RUN INVERSION</button>
+                <div id="auto-results-container" style="margin-top: 20px;"></div>
+            </div>
+        </aside>
+
+        <!-- MAIN VIEW (PLOT) -->
+        <section class="main-view panel">
+            <!-- 3D Plot Area -->
+            <div class="plot-wrapper">
+                <div class="plot-title">LIVE SEISMIC 3D PLOT</div>
+                <div id="plotly-div" class="plotly-container"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        function updateStatus(status, type = 'success') {
+            const el = document.getElementById('sys-status');
+            el.innerText = 'SYS: ' + status;
+            el.style.color = `var(--${type})`;
+            el.style.borderColor = `var(--${type})`;
+            el.style.background = type === 'success' ? 'rgba(16, 185, 129, 0.1)' : (type === 'warning' ? 'rgba(245, 158, 11, 0.1)' : 'rgba(239, 68, 68, 0.1)');
+        }
+
+        // ---------- MODE KALKULATOR OTOMATIS ----------
+        async function runCalculation() {
+            updateStatus('CALCULATING...', 'warning');
+            try {
+                const v = parseFloat(document.getElementById('input-v').value);
+                const maxIter = parseInt(document.getElementById('input-iter').value);
+                const tolerance = 1e-5;
+
+                const stationLines = document.getElementById('input-stations').value.trim().split('\n');
+                const stations = [];
+                const t_obs = [];
+
+                stationLines.forEach(line => {
+                    if (line.trim() === '') return;
+                    const parts = line.split(',').map(Number);
+                    stations.push([parts[0], parts[1], parts[2]]);
+                    t_obs.push(parts[3]);
+                });
+                const N = stations.length;
+
+                const guessLines = document.getElementById('input-guess').value.trim().split('\n');
+                const allPathsData = [];
+                const autoResultsContainer = document.getElementById('auto-results-container');
+                autoResultsContainer.innerHTML = '';
+
+                guessLines.forEach((guessLine, guessIndex) => {
+                    if (guessLine.trim() === '') return;
+                    const guessParts = guessLine.split(',').map(Number);
+                    let x0 = guessParts[0], y0 = guessParts[1], z0 = guessParts[2] || 0.0, t0 = guessParts[3] || 0.0;
+
+                    let prev_rms = Infinity;
+                    const results = [];
+                    let converged = false;
+                    const currentPathCoords = [[x0, y0, z0]];
+
+                    for (let i = 0; i <= maxIter; i++) {
+                        const dx = stations.map(s => s[0] - x0);
+                        const dy = stations.map(s => s[1] - y0);
+                        const dz = stations.map(s => s[2] - z0);
+                        const distances = dx.map((dx_val, idx) => Math.sqrt(dx_val ** 2 + dy[idx] ** 2 + dz[idx] ** 2));
+                        const t_cal = distances.map(d => t0 + (d / v));
+                        const r = t_obs.map((obs, idx) => obs - t_cal[idx]);
+                        const erms = Math.sqrt(r.reduce((sum, val) => sum + val ** 2, 0) / N);
+
+                        results.push({ iter: i, x0: x0.toFixed(4), y0: y0.toFixed(4), z0: z0.toFixed(4), erms: erms.toFixed(4) });
+
+                        if (Math.abs(prev_rms - erms) < tolerance && i > 0) { converged = true; break; }
+                        prev_rms = erms;
+
+                        const dt_dx0 = dx.map((dx_val, idx) => -dx_val / (v * distances[idx]));
+                        const dt_dy0 = dy.map((dy_val, idx) => -dy_val / (v * distances[idx]));
+                        const dt_dz0 = dz.map((dz_val, idx) => -dz_val / (v * distances[idx]));
+                        const dt_dt0 = Array(N).fill(1);
+
+                        const G = dt_dx0.map((_, idx) => [dt_dx0[idx], dt_dy0[idx], dt_dz0[idx], dt_dt0[idx]]);
+                        const G_mat = math.matrix(G);
+                        const G_T = math.transpose(G_mat);
+                        const G_T_G = math.multiply(G_T, G_mat);
+
+                        const damping = 1e-6;
+                        const damped_G_T_G = math.add(G_T_G, math.multiply(damping, math.identity(4)));
+
+                        const G_T_G_inv = math.inv(damped_G_T_G);
+                        const m = math.multiply(math.multiply(G_T_G_inv, G_T), math.matrix(r)).toArray();
+
+                        // Cegah overshoot (loncatan terlalu jauh) dengan membatasi langkah maksimum
+                        const max_step = 10.0;
+                        const step_dist = Math.sqrt(m[0] ** 2 + m[1] ** 2 + m[2] ** 2);
+                        if (step_dist > max_step) {
+                            const scale = max_step / step_dist;
+                            m[0] *= scale; m[1] *= scale; m[2] *= scale; m[3] *= scale;
+                        }
+
+                        x0 += m[0]; y0 += m[1]; z0 += m[2]; t0 += m[3];
+                        z0 = Math.abs(z0); // Pastikan kedalaman selalu positif (di bawah permukaan bumi)
+                        currentPathCoords.push([x0, y0, z0]);
+                    }
+                    allPathsData.push(currentPathCoords);
+
+                    const colors = ['blue', 'green', 'pink', 'yellow', 'purple'];
+                    const colorClass = colors[guessIndex % colors.length];
+
+                    const tableHtml = `
+                    <div class="manual-section" style="margin-top: 15px;">
+                        <div class="manual-section-header ${colorClass}">
+                            <input type="text" value="[PATH ${guessIndex + 1}] INIT X=${guessParts[0]}, Y=${guessParts[1]}" readonly>
+                        </div>
+                        <table class="manual-data-table">
+                            <thead><tr><th>Iter</th><th>x0</th><th>y0</th><th>z0</th><th>RMS</th></tr></thead>
+                            <tbody>
+                                ${results.map((res, index) => {
+                        return `<tr class="${(index === results.length - 1 && converged) ? 'highlight-row' : ''}">
+                                        <td>${res.iter}</td>
+                                        <td>${res.x0}</td>
+                                        <td>${res.y0}</td>
+                                        <td>${res.z0}</td>
+                                        <td style="color:var(--warning);">${res.erms}</td>
+                                    </tr>`;
+                    }).join('')}
+                            </tbody>
+                        </table>
+                    </div>`;
+                    autoResultsContainer.insertAdjacentHTML('beforeend', tableHtml);
+                });
+
+                const plotMode = document.getElementById('plot-mode').value;
+                await animate3DPlotMulti(stations, allPathsData, 'plotly-div', plotMode);
+                updateStatus('READY', 'success');
+
+            } catch (err) {
+                updateStatus('ERROR', 'danger');
+                alert("Terjadi kesalahan perhitungan.\nError: " + err.message);
+            }
+        }
+
+        // ---------- FUNGSI ANIMASI PLOTLY ----------
+        async function animate3DPlotMulti(stations, allPathsData, divId, mode = '3d') {
+            const st_x = stations.map(s => s[0]);
+            const st_y = stations.map(s => s[1]);
+            const st_z = stations.map(s => s[2]);
+
+            const traces = [];
+            const is3D = mode === '3d';
+            const plotType = is3D ? 'scatter3d' : 'scatter';
+
+            if (st_x.length > 0) {
+                const trace = {
+                    x: st_x, y: st_y,
+                    mode: 'markers+text',
+                    marker: { size: is3D ? 6 : 10, color: '#0ea5e9', symbol: 'diamond' },
+                    text: stations.map((_, i) => `ST-${i + 1}`),
+                    textposition: 'top center',
+                    textfont: { color: '#94a3b8', size: 10, family: 'JetBrains Mono' },
+                    name: 'STATIONS', type: plotType
+                };
+                if (is3D) trace.z = st_z;
+                traces.push(trace);
+            }
+
+            const pathColors = ['#38bdf8', '#34d399', '#f472b6', '#fbbf24', '#a78bfa'];
+
+            allPathsData.forEach((pathCoords, i) => {
+                const color = pathColors[i % pathColors.length];
+                const px = pathCoords[0][0], py = pathCoords[0][1], pz = pathCoords[0][2];
+
+                // Trace 1: Line path
+                const lineTrace = {
+                    x: [px], y: [py],
+                    mode: 'lines+markers',
+                    line: { color: color, width: is3D ? 3 : 2 },
+                    marker: { size: is3D ? 4 : 6, color: color },
+                    name: `PATH ${i + 1}`, type: plotType
+                };
+                if (is3D) lineTrace.z = [pz];
+                traces.push(lineTrace);
+
+                // Trace 2: Start marker
+                const startMarker = {
+                    x: [px], y: [py],
+                    mode: 'markers',
+                    marker: { size: is3D ? 6 : 8, color: '#94a3b8', symbol: 'circle-open', line: { width: 2, color: '#94a3b8' } },
+                    showlegend: false, type: plotType
+                };
+                if (is3D) startMarker.z = [pz];
+                traces.push(startMarker);
+
+                // Trace 3: End Hypocenter 'X'
+                const endMarker = {
+                    x: [], y: [],
+                    mode: 'markers',
+                    marker: { size: is3D ? 12 : 16, color: '#ef4444', symbol: 'x' },
+                    name: `HYPOCENTER`, showlegend: false, type: plotType
+                };
+                if (is3D) endMarker.z = [];
+                traces.push(endMarker);
+            });
+
+            const layout = {
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                font: { color: '#94a3b8', family: 'JetBrains Mono', size: 11 },
+                margin: { l: is3D ? 0 : 50, r: is3D ? 0 : 20, b: is3D ? 0 : 50, t: is3D ? 0 : 20 },
+                showlegend: false
+            };
+
+            if (is3D) {
+                layout.scene = {
+                    xaxis: { title: 'X (km)', gridcolor: '#2a3b5c', zerolinecolor: '#475569' },
+                    yaxis: { title: 'Y (km)', gridcolor: '#2a3b5c', zerolinecolor: '#475569' },
+                    zaxis: { title: 'Z (km)', gridcolor: '#2a3b5c', zerolinecolor: '#475569', autorange: 'reversed' },
+                    camera: { eye: { x: 1.2, y: -1.2, z: 0.8 } }
+                };
+            } else {
+                layout.xaxis = { title: 'X (km)', gridcolor: '#2a3b5c', zerolinecolor: '#475569' };
+                layout.yaxis = { title: 'Y (km)', gridcolor: '#2a3b5c', zerolinecolor: '#475569', scaleanchor: 'x', scaleratio: 1 };
+            }
+
+            await Plotly.newPlot(divId, traces, layout, { responsive: true });
+
+            let maxIter = 0;
+            allPathsData.forEach(p => { if (p.length > maxIter) maxIter = p.length; });
+            const traceOffset = st_x.length > 0 ? 1 : 0;
+
+            for (let step = 1; step < maxIter; step++) {
+                await new Promise(r => setTimeout(r, 600));
+
+                const updateX = [], updateY = [], updateZ = [], traceIndices = [];
+
+                allPathsData.forEach((pathCoords, i) => {
+                    if (step < pathCoords.length) {
+                        const nextPx = [pathCoords[step][0]], nextPy = [pathCoords[step][1]], nextPz = [pathCoords[step][2]];
+                        updateX.push(nextPx); updateY.push(nextPy);
+                        if (is3D) updateZ.push(nextPz);
+                        traceIndices.push(traceOffset + (i * 3));
+
+                        if (step === pathCoords.length - 1) {
+                            updateX.push(nextPx); updateY.push(nextPy);
+                            if (is3D) updateZ.push(nextPz);
+                            traceIndices.push(traceOffset + (i * 3) + 2);
+                        }
+                    }
+                });
+
+                if (traceIndices.length > 0) {
+                    const updateObj = { x: updateX, y: updateY };
+                    if (is3D) updateObj.z = updateZ;
+                    Plotly.extendTraces(divId, updateObj, traceIndices);
+                }
+            }
+        }
+    </script>
+</body>
+
+</html>
